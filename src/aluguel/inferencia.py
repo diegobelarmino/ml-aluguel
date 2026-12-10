@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
-from statsmodels.stats.outliers_influence import variance_inflation_factor
+from statsmodels.stats.outliers_influence import OLSInfluence, variance_inflation_factor
 
 from .preparacao import ALVO, NUMERICAS
 
@@ -163,3 +163,36 @@ def prever_com_intervalo(
         "observacao_inferior": float(previsao["obs_ci_lower"].iloc[0]),
         "observacao_superior": float(previsao["obs_ci_upper"].iloc[0]),
     }
+
+
+@dataclass(frozen=True)
+class Influencia:
+    """Pontos que mudam os coeficientes se saírem do modelo (distância de Cook)."""
+
+    n: int
+    limiar: float
+    cook: tuple[float, ...]
+    indices: tuple[int, ...]
+
+    @property
+    def quantidade(self) -> int:
+        return len(self.indices)
+
+
+def influencia(base: pd.DataFrame, fator: float = 4.0) -> Influencia:
+    """Distância de Cook com limiar `fator / n`.
+
+    Cook mede o quanto os coeficientes mudam quando a observação é removida.
+    É o critério correto para "quais pontos importam" — diferente de olhar o
+    percentil do alvo, que só diz "quais valores são altos".
+    """
+    resultado = ajustar_ols(base)
+    cook = np.asarray(OLSInfluence(resultado).cooks_distance[0], dtype=float)
+    limiar = fator / len(base)
+    indices = tuple(int(i) for i in np.where(cook > limiar)[0])
+    return Influencia(
+        n=len(base),
+        limiar=float(limiar),
+        cook=tuple(float(valor) for valor in cook),
+        indices=indices,
+    )

@@ -43,6 +43,16 @@ O beta padronizado responde "qual variável pesa mais": **tamanho** domina, segu
 de localização e quartos. O coeficiente bruto não serve para essa comparação, porque
 m² e 0/1 não estão na mesma escala.
 
+## Influência: quem realmente muda os coeficientes
+
+A distância de Cook com limiar `4/n` aponta **6 imóveis influentes** — todos baratos
+(R$ 1.435 a R$ 1.826). Os **5 imóveis caros que a referência descarta não estão entre eles**:
+a interseção é **zero**.
+
+Ou seja, a limpeza da referência remove pontos que não alteram os coeficientes e deixa
+no modelo os que alteram. O critério certo para "quais pontos importam" é influência,
+não percentil do alvo — e a base é pequena o bastante para que isso apareça.
+
 ## Diagnóstico
 
 | Suposição | Teste | Resultado |
@@ -50,6 +60,7 @@ m² e 0/1 não estão na mesma escala.
 | Normalidade dos resíduos | Shapiro-Wilk / Jarque-Bera | não se rejeita (p > 0,05) |
 | Homocedasticidade | Breusch-Pagan | não se rejeita (p > 0,05) |
 | Multicolinearidade | VIF | todos < 2 |
+| Imputação | mediana (numéricas) e moda (localização) | dentro do pipeline, ajustada no treino |
 
 As suposições do modelo se sustentam nesta base — diferente de um cenário com ruído
 multiplicativo, onde a variância cresce com o nível e o teste de normalidade rejeita.
@@ -76,6 +87,10 @@ nunca entra no modelo:
 
 A perda é de **6,2 pontos percentuais** de R² — e o coeficiente de localização, que
 o desafio pede para interpretar, simplesmente não existe no modelo da referência.
+
+Além disso, os imóveis removidos no passo 1 **não** são os influentes: a interseção com
+a distância de Cook é vazia. O corte descarta os caros, que o modelo prevê bem, e mantém
+os baratos que mais movem os coeficientes.
 
 ## Como rodar
 
@@ -112,7 +127,7 @@ src/aluguel/
   graficos.py     8 figuras
   relatorio.py    reports/relatorio.md
   cli.py          aluguel resumo | relatorio | prever | treinar
-tests/            64 testes
+tests/            71 testes
 reports/          relatorio.md + figuras
 notebooks/        desafio.ipynb executado
 ```
@@ -126,6 +141,10 @@ notebooks/        desafio.ipynb executado
 - **Padronização dentro do pipeline**, ajustada só no treino: sem vazamento.
 - **Métrica com baseline**: R² sozinho não diz se o modelo é útil.
 - **Coeficiente com intervalo**: sem IC, não dá para separar efeito de ruído.
+- **Influência via Cook, não via percentil**: o ponto que importa é o que muda o
+  coeficiente ao sair — não o que tem valor alto.
+- **Imputação dentro do pipeline**: mediana/moda calculadas no treino, mesmo sem nulos
+  na base — dados novos podem chegar incompletos.
 
 ## Limitações
 

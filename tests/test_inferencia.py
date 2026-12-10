@@ -3,6 +3,7 @@ import pytest
 from aluguel.inferencia import (
     ajustar_ols,
     coeficientes_padronizados,
+    influencia,
     matriz_design,
     prever_com_intervalo,
     resumo,
@@ -97,3 +98,22 @@ class TestPrevisao:
             prever_com_intervalo(
                 base, tamanho=100, quartos=3, idade=10, garagem=1, localizacao="Centro", nivel=2
             )
+
+
+class TestInfluencia:
+    def test_detecta_pontos_acima_do_limiar(self, base):
+        resultado = influencia(base)
+
+        assert resultado.quantidade > 0
+        assert resultado.limiar == pytest.approx(4 / len(base))
+        assert all(0 <= indice < len(base) for indice in resultado.indices)
+
+    def test_pontos_influentes_nao_sao_os_caros(self, base):
+        resultado = influencia(base)
+        caros = {
+            indice
+            for indice, aluguel in enumerate(base["aluguel"])
+            if aluguel >= base["aluguel"].quantile(0.95)
+        }
+
+        assert not (set(resultado.indices) & caros)

@@ -141,3 +141,34 @@ def avaliar_com_filtro_do_alvo(
         "r2": resultado.r2,
         "mae": resultado.mae,
     }
+
+
+def erro_por_faixa(
+    modelo: Pipeline,
+    teste: pd.DataFrame,
+    quantidade: int = 4,
+) -> pd.DataFrame:
+    """MAE e viés por faixa de aluguel real.
+
+    Responde onde o modelo erra mais: barato, intermediário ou caro. É o tipo de
+    leitura que uma métrica única esconde.
+    """
+    previsto = modelo.predict(teste[NUMERICAS + ["localizacao"]])
+    dados = teste.copy()
+    dados["previsto"] = previsto
+    dados["erro"] = dados["previsto"] - dados[ALVO]
+    dados["faixa"] = pd.qcut(
+        dados[ALVO],
+        quantidade,
+        labels=[f"q{indice}" for indice in range(1, quantidade + 1)],
+    )
+
+    grupo = dados.groupby("faixa", observed=True)
+    return pd.DataFrame(
+        {
+            "n": grupo.size(),
+            "aluguel_medio": grupo[ALVO].mean().round(2),
+            "mae": grupo["erro"].apply(lambda erros: float(np.abs(erros).mean())).round(2),
+            "vies": grupo["erro"].mean().round(2),
+        }
+    )

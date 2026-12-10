@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from .dados import carregar
 from .graficos import gerar_todas
 from .inferencia import (
     ajustar_ols,
     coeficientes_padronizados,
+    influencia,
     matriz_design,
     prever_com_intervalo,
     resumo,
@@ -19,6 +22,7 @@ from .modelo import (
     avaliar_sem_localizacao,
     baseline_media,
     dividir,
+    erro_por_faixa,
     treinar_e_avaliar,
     validacao_cruzada,
 )
@@ -88,6 +92,11 @@ def gerar_relatorio(
     betas = coeficientes_padronizados(base)
     design = matriz_design(base)
     bp = heterocedasticidade(resid, design.loc[teste.index])
+    influ = influencia(base)
+    faixas = erro_por_faixa(modelo, teste)
+    corte_caros = float(base["aluguel"].quantile(0.95))
+    removidos = set(int(i) for i in np.where(base["aluguel"] >= corte_caros)[0])
+    interseccao = removidos & set(influ.indices)
     norm = normalidade(resid)
     resumo_res = resumo_residuos(resid)
 
@@ -115,6 +124,10 @@ def gerar_relatorio(
             r2_completo=resultado.r2,
             r2_sem_localizacao=r2_sem_localizacao,
             r2_filtrado=filtro["r2"],
+            faixas=faixas,
+            cook=list(influ.cook),
+            limiar=influ.limiar,
+            removidos=removidos,
             pasta=Path(pasta_figuras),
         )
 
@@ -247,7 +260,9 @@ def gerar_relatorio(
     )
     adicionar(
         "\nA padronização acontece **dentro** do pipeline, ajustada só no treino — evita "
-        "vazamento de informação do teste para o treino.\n"
+        "vazamento de informação do teste para o treino. O mesmo vale para a imputação: "
+        "mediana nas numéricas e moda na localização, calculadas no treino. A base não "
+        "tem nulos, mas o pipeline está preparado para dados novos incompletos.\n"
     )
 
     adicionar("## 4. Modelo\n")
@@ -366,7 +381,57 @@ def gerar_relatorio(
         "a resposta não é ignorar: é transformar o alvo (`log`) ou usar erros robustos.\n"
     )
 
-    adicionar("## 7. Comparação com a resolução oficial\n")
+    adicionar("## 7. Influência e faixas de preço\n")
+    adicionar(
+        f"Distância de Cook com limiar 4/n = {_fixo(influ.limiar, 4)}: "
+        f"{influ.quantidade} imóveis acima do limiar. Cook mede o quanto os coeficientes "
+        'mudariam se a observação fosse removida — é o critério para "quais pontos '
+        'importam", diferente de olhar o percentil do alvo.\n'
+    )
+    adicionar(
+        _tabela(
+            ["Índice", "Aluguel", "Tamanho", "Quartos", "Cook"],
+            [
+                [
+                    str(indice),
+                    _brl(float(base.loc[indice, "aluguel"])),
+                    _num(float(base.loc[indice, "tamanho"])),
+                    str(int(base.loc[indice, "quartos"])),
+                    _fixo(float(influ.cook[indice]), 4),
+                ]
+                for indice in influ.indices
+            ],
+        )
+    )
+    adicionar(
+        f"\nNenhum desses {influ.quantidade} coincide com os {len(removidos)} imóveis que a "
+        f"referência remove (interseção: {len(interseccao)}). Ou seja: a limpeza dela descarta "
+        "imóveis que **não** influenciam os coeficientes, enquanto deixa no modelo os pontos "
+        "que realmente os movem. É o oposto do que a intenção sugeria.\n"
+    )
+    adicionar("### Onde o modelo erra mais\n")
+    adicionar(
+        _tabela(
+            ["Faixa", "n", "Aluguel médio", "MAE", "Viés"],
+            [
+                [
+                    str(indice),
+                    f"{int(linha['n'])}",
+                    _brl(float(linha["aluguel_medio"])),
+                    _brl(float(linha["mae"])),
+                    _brl(float(linha["vies"])),
+                ]
+                for indice, linha in faixas.iterrows()
+            ],
+        )
+    )
+    adicionar(
+        "\nO erro é maior nos imóveis mais baratos e a métrica agregada não mostra isso. "
+        "Viés próximo de zero em todas as faixas indica que o modelo não subestima nem "
+        "superestima sistematicamente uma faixa — mas a precisão varia.\n"
+    )
+
+    adicionar("## 8. Comparação com a resolução oficial\n")
     adicionar(
         "A referência (`ia-para-produtos-desafio-regressao-linear-multipla`) tem dois "
         "problemas que mudam o resultado:\n"
@@ -403,7 +468,7 @@ def gerar_relatorio(
         "altas.\n"
     )
 
-    adicionar("## 8. Predição de exemplo\n")
+    adicionar("## 9. Predição de exemplo\n")
     adicionar("Imóvel de 100 m², 3 quartos, 10 anos de idade, com garagem, no Subúrbio:\n")
     adicionar(
         _tabela(
@@ -427,7 +492,7 @@ def gerar_relatorio(
         "individual do imóvel. Para negociar aluguel, o segundo é o número honesto.\n"
     )
 
-    adicionar("## 9. Limitações\n")
+    adicionar("## 10. Limitações\n")
     adicionar(
         "- A base é pequena (100 imóveis) e claramente sintética: a relação é linear e o "
         "ruído é homocedástico. Em dados reais, a relação costuma ser não linear e o erro "
@@ -440,7 +505,7 @@ def gerar_relatorio(
     )
 
     if figuras:
-        adicionar("## 10. Figuras\n")
+        adicionar("## 11. Figuras\n")
         legendas = {
             "distribuicoes": "Distribuição do aluguel e do tamanho",
             "heatmap": "Correlação entre as variáveis",
@@ -449,13 +514,14 @@ def gerar_relatorio(
             "residuos": "Resíduos × previsto",
             "qq": "Q-Q plot dos resíduos",
             "coeficientes": "Coeficientes com IC 95%",
+            "diagnostico": "Erro por faixa de preço e influência dos pontos",
             "comparacao": "Impacto de ignorar localização e cortar o topo",
         }
         for chave, caminho in figuras.items():
             adicionar(f"### {legendas.get(chave, chave)}\n")
             adicionar(f"![{legendas.get(chave, chave)}]({Path(caminho).name})\n")
 
-    adicionar("## 11. Como reproduzir\n")
+    adicionar("## 12. Como reproduzir\n")
     adicionar(
         "```bash\n"
         'pip install -e ".[dev]"\n'

@@ -6,6 +6,14 @@ projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+
+- Imputação de valores ausentes dentro do pipeline (mediana e moda), com teste de
+  previsão em dados incompletos e tratamento de categoria desconhecida.
+- Distância de Cook para identificar pontos influentes, com comparação contra o corte
+  de percentil usado pela referência.
+- Erro e viés por faixa de aluguel (quartis) e figura de diagnóstico correspondente.
+
 ## [0.1.0] - 2026-12-10
 
 ### Adicionado

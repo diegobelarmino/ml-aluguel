@@ -22,6 +22,8 @@ ruff format .
   referência. Sem ela, o R² cai ~6 pontos.
 - **Nenhum número à mão** no relatório: tudo vem de `src/aluguel/`.
 - Coeficiente só entra no relatório com intervalo de confiança.
+- Pontos influentes são identificados por distância de Cook, nunca por percentil do alvo.
+- A imputação acontece dentro do pipeline, ajustada no treino.
 - Métrica só é conclusiva ao lado do baseline.
 - Mudança de comportamento exige teste.
 

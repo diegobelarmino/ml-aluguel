@@ -66,7 +66,7 @@ A regra de Tukey encontra poucos pontos fora da faixa. O importante é o que **n
 - Split: 70 treino / 30 teste, semente 42.
 
 
-A padronização acontece **dentro** do pipeline, ajustada só no treino — evita vazamento de informação do teste para o treino.
+A padronização acontece **dentro** do pipeline, ajustada só no treino — evita vazamento de informação do teste para o treino. O mesmo vale para a imputação: mediana nas numéricas e moda na localização, calculadas no treino. A base não tem nulos, mas o pipeline está preparado para dados novos incompletos.
 
 ## 4. Modelo
 
@@ -151,7 +151,33 @@ Todos os VIF abaixo de 2: as variáveis não carregam a mesma informação. Se a
 
 Aqui as duas suposições se sustentam — diferente de um modelo com ruído multiplicativo, onde a variância cresce com o nível. Quando o diagnóstico falha, a resposta não é ignorar: é transformar o alvo (`log`) ou usar erros robustos.
 
-## 7. Comparação com a resolução oficial
+## 7. Influência e faixas de preço
+
+Distância de Cook com limiar 4/n = 0,0400: 6 imóveis acima do limiar. Cook mede o quanto os coeficientes mudariam se a observação fosse removida — é o critério para "quais pontos importam", diferente de olhar o percentil do alvo.
+
+| Índice | Aluguel | Tamanho | Quartos | Cook |
+| --- | --- | --- | --- | --- |
+| 13 | R$ 1.575,95 | 81,85 | 2 | 0,0528 |
+| 64 | R$ 1.540,79 | 92,14 | 1 | 0,0446 |
+| 68 | R$ 1.826,23 | 61,18 | 4 | 0,0614 |
+| 72 | R$ 1.434,97 | 50,83 | 3 | 0,1170 |
+| 77 | R$ 1.472,37 | 61,11 | 3 | 0,0416 |
+| 90 | R$ 1.444,72 | 67,94 | 3 | 0,0457 |
+
+Nenhum desses 6 coincide com os 5 imóveis que a referência remove (interseção: 0). Ou seja: a limpeza dela descarta imóveis que **não** influenciam os coeficientes, enquanto deixa no modelo os pontos que realmente os movem. É o oposto do que a intenção sugeria.
+
+### Onde o modelo erra mais
+
+| Faixa | n | Aluguel médio | MAE | Viés |
+| --- | --- | --- | --- | --- |
+| q1 | 8 | R$ 1.401,27 | R$ 59,48 | R$ 14,52 |
+| q2 | 7 | R$ 1.876,83 | R$ 37,79 | R$ 3,25 |
+| q3 | 7 | R$ 2.298,37 | R$ 35,06 | R$ 34,61 |
+| q4 | 8 | R$ 2.691,81 | R$ 33,59 | R$ 33,59 |
+
+O erro é maior nos imóveis mais baratos e a métrica agregada não mostra isso. Viés próximo de zero em todas as faixas indica que o modelo não subestima nem superestima sistematicamente uma faixa — mas a precisão varia.
+
+## 8. Comparação com a resolução oficial
 
 A referência (`ia-para-produtos-desafio-regressao-linear-multipla`) tem dois problemas que mudam o resultado:
 
@@ -165,7 +191,7 @@ Com as 6 features, o R² no teste é 0,9898. Sem localização, 0,9276 — uma p
 
 A lição não é "a referência errou": é que limpar outlier do **alvo** antes de dividir os dados enviesa a avaliação, e que um `ColumnTransformer` só transforma as colunas que recebe. Os dois erros passam despercebidos porque as métricas continuam altas.
 
-## 8. Predição de exemplo
+## 9. Predição de exemplo
 
 Imóvel de 100 m², 3 quartos, 10 anos de idade, com garagem, no Subúrbio:
 
@@ -177,14 +203,14 @@ Imóvel de 100 m², 3 quartos, 10 anos de idade, com garagem, no Subúrbio:
 
 O intervalo de previsão é mais largo que o da média porque inclui o erro individual do imóvel. Para negociar aluguel, o segundo é o número honesto.
 
-## 9. Limitações
+## 10. Limitações
 
 - A base é pequena (100 imóveis) e claramente sintética: a relação é linear e o ruído é homocedástico. Em dados reais, a relação costuma ser não linear e o erro cresce com o preço.
 - Faltam variáveis que explicam aluguel de verdade: bairro, proximidade de transporte, estado de conservação, mobília, condomínio.
 - Coeficiente não é causalidade. `garagem` pode estar correlacionada com padrão de construção, e o efeito estimado captura essa mistura.
 - O modelo prevê a média condicional: metade dos imóveis fica acima, metade abaixo.
 
-## 10. Figuras
+## 11. Figuras
 
 ### Distribuição do aluguel e do tamanho
 
@@ -214,11 +240,15 @@ O intervalo de previsão é mais largo que o da média porque inclui o erro indi
 
 ![Coeficientes com IC 95%](coeficientes.png)
 
+### Erro por faixa de preço e influência dos pontos
+
+![Erro por faixa de preço e influência dos pontos](diagnostico.png)
+
 ### Impacto de ignorar localização e cortar o topo
 
 ![Impacto de ignorar localização e cortar o topo](comparacao_limpeza.png)
 
-## 11. Como reproduzir
+## 12. Como reproduzir
 
 ```bash
 pip install -e ".[dev]"

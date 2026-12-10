@@ -203,6 +203,50 @@ def comparacao_limpeza(
     return _salvar(fig, destino)
 
 
+def diagnostico_por_faixa(
+    faixas: pd.DataFrame,
+    aluguel: pd.Series,
+    cook: list[float],
+    limiar: float,
+    removidos: set[int],
+    destino: Path,
+) -> Path:
+    """Dois painéis: erro por faixa de preço e influência dos pontos.
+
+    O segundo painel marca em vermelho os imóveis que a referência descarta —
+    e mostra que eles não são os de maior distância de Cook.
+    """
+    _estilo()
+    fig, eixos = plt.subplots(1, 2, figsize=(12, 4.6))
+
+    posicoes = np.arange(len(faixas))
+    barras = eixos[0].bar(posicoes, faixas["mae"], color=AZUL, width=0.55)
+    eixos[0].bar_label(barras, fmt="%.0f", padding=3, fontsize=9)
+    eixos[0].set_xticks(posicoes)
+    eixos[0].set_xticklabels(
+        [
+            f"{indice}\n(R$ {valor:,.0f})".replace(",", ".")
+            for indice, valor in zip(faixas.index, faixas["aluguel_medio"], strict=True)
+        ],
+        fontsize=8,
+    )
+    eixos[0].set_title("MAE por faixa de aluguel real")
+    eixos[0].set_ylabel("MAE (R$)")
+    eixos[0].grid(axis="y", linestyle=":", alpha=0.6)
+
+    indices = np.arange(len(cook))
+    cores = [LARANJA if indice in removidos else AZUL for indice in indices]
+    eixos[1].axhline(limiar, color=CINZA, linestyle="--", linewidth=1, label="limiar 4/n")
+    eixos[1].scatter(aluguel, cook, s=26, c=cores, alpha=0.8, edgecolor="none")
+    eixos[1].set_title("Distância de Cook × aluguel\n(laranja = removidos pela referência)")
+    eixos[1].set_xlabel("Aluguel real (R$)")
+    eixos[1].set_ylabel("Cook")
+    eixos[1].legend(frameon=False, fontsize=8)
+    eixos[1].grid(linestyle=":", alpha=0.6)
+
+    return _salvar(fig, destino)
+
+
 def gerar_todas(
     base: pd.DataFrame,
     real: np.ndarray,
@@ -215,6 +259,10 @@ def gerar_todas(
     r2_completo: float,
     r2_sem_localizacao: float,
     r2_filtrado: float,
+    faixas: pd.DataFrame,
+    cook: list[float],
+    limiar: float,
+    removidos: set[int],
     pasta: Path,
 ) -> dict[str, Path]:
     pasta = Path(pasta)
@@ -227,6 +275,9 @@ def gerar_todas(
         "qq": qq_plot(residuos, pasta / "qq_residuos.png"),
         "coeficientes": coeficientes_com_intervalo(
             nomes, coeficientes, inferiores, superiores, pasta / "coeficientes.png"
+        ),
+        "diagnostico": diagnostico_por_faixa(
+            faixas, base["aluguel"], cook, limiar, removidos, pasta / "diagnostico.png"
         ),
         "comparacao": comparacao_limpeza(
             r2_completo, r2_sem_localizacao, r2_filtrado, pasta / "comparacao_limpeza.png"

@@ -13,9 +13,10 @@ def test_relatorio_tem_as_secoes(tmp_path):
         "4. Modelo",
         "5. Coeficientes e interpretação",
         "6. Resíduos",
-        "7. Comparação com a resolução oficial",
-        "8. Predição de exemplo",
-        "9. Limitações",
+        "7. Influência e faixas de preço",
+        "8. Comparação com a resolução oficial",
+        "9. Predição de exemplo",
+        "10. Limitações",
     ):
         assert secao.lower() in texto.lower()
 
@@ -36,7 +37,7 @@ def test_relatorio_compara_com_a_referencia(tmp_path):
     assert "a localização nunca entra no modelo" in texto
 
 
-def test_relatorio_gera_oito_figuras(tmp_path):
+def test_relatorio_gera_nove_figuras(tmp_path):
     gerar_relatorio(tmp_path / "relatorio.md", tmp_path / "figuras")
 
     pngs = sorted(p.name for p in (tmp_path / "figuras").glob("*.png"))
@@ -44,6 +45,7 @@ def test_relatorio_gera_oito_figuras(tmp_path):
         "aluguel_por_localizacao.png",
         "coeficientes.png",
         "comparacao_limpeza.png",
+        "diagnostico.png",
         "distribuicoes.png",
         "heatmap_correlacao.png",
         "qq_residuos.png",

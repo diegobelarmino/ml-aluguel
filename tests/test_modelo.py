@@ -7,6 +7,7 @@ from aluguel.modelo import (
     avaliar_sem_localizacao,
     baseline_media,
     dividir,
+    erro_por_faixa,
     treinar,
     treinar_e_avaliar,
     validacao_cruzada,
@@ -95,3 +96,19 @@ class TestFiltroDaReferencia:
         filtro = avaliar_com_filtro_do_alvo(base)
 
         assert 0.9 < filtro["r2"] < 1.0
+
+
+class TestErroPorFaixa:
+    def test_quatro_faixas(self, base):
+        treino, teste = dividir(base)
+        tabela = erro_por_faixa(treinar(treino), teste)
+
+        assert list(tabela.index) == ["q1", "q2", "q3", "q4"]
+        assert tabela["mae"].min() > 0
+        assert tabela["n"].sum() == len(teste)
+
+    def test_vies_proximo_de_zero(self, base):
+        treino, teste = dividir(base)
+        tabela = erro_por_faixa(treinar(treino), teste)
+
+        assert tabela["vies"].abs().max() < 200
